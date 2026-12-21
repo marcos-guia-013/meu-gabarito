@@ -1,7 +1,9 @@
 'use client';
 
 import { Enunciado } from './Enunciado';
+import { QuestionImage } from './QuestionImage';
 import { AREA_COR, AREAS, DIF_LABEL, MATERIA_LABEL } from '../lib/ui';
+import { obterNoTaxonomia } from '../lib/pedagogia/taxonomia.js';
 
 export function linkAulaYouTube(q) {
   const termos = ['Enem', AREAS[q.area] || '', MATERIA_LABEL[q.materia] || ''];
@@ -19,14 +21,12 @@ export function QuestionCard({
   marcada,
   revelada,
   eliminada,
-  zoom,
   modo,
   fim,
   verTodas,
   total,
   onMarcar,
   onEliminar,
-  onZoom,
   onResponder,
   onAnterior,
   onProxima,
@@ -34,31 +34,58 @@ export function QuestionCard({
 }) {
   const acertou = marcada === q.correctAlternative;
   const isRevelada = fim || revelada;
+  const exam = q.canonicalQuestion?.exam || {};
+  const classification = q.canonicalQuestion?.classification || {};
+  const institutionName = exam.institution?.name || q.institution || 'INEP';
+  const examName = exam.examName || q.examLabel || 'ENEM';
+  const topicLabels = [...new Set([
+    ...(classification.topics || []).map(item => item.label),
+    ...(classification.subtopics || []).map(item => item.label),
+    classification.topic?.label,
+    classification.subtopic?.label,
+  ].filter(Boolean))];
+  const areaLabel = AREAS[q.area] || (classification.area?.id && obterNoTaxonomia(classification.area.id)?.label) || classification.area?.label;
+  const subjectLabels = [...new Set([
+    ...(classification.subjects || []).map(subject => subject.id ? obterNoTaxonomia(subject.id)?.label || subject.label : subject.label),
+    classification.subject?.id ? obterNoTaxonomia(classification.subject.id)?.label || classification.subject.label : MATERIA_LABEL[q.materia],
+  ].filter(Boolean))];
+  const displayTopics = topicLabels.map(label => {
+    const ref = [...(classification.topics || []), ...(classification.subtopics || []), classification.topic, classification.subtopic]
+      .find(item => item?.label === label);
+    return ref?.id ? obterNoTaxonomia(ref.id)?.label || label : label;
+  });
 
   return (
     <article className="card q-card" key={q.id || `${q.year}-${q.index}-${index}`}>
-      <div className="q-head">
-        <div className="q-title">
-          <span className="materia-dot" style={{ background: AREA_COR[q.area] || 'var(--brand)' }} />
-          <span>
-            Questão {index + 1} · Enem {q.year} · {AREAS[q.area] || q.area}
-            {q.index ? ` (Q${q.index})` : ''}
-          </span>
+      <header className="q-head">
+        <div className="q-heading-main">
+          <p className="q-position">Questão {index + 1} de {total}</p>
+          <h2 className="q-title">{examName} {exam.year || q.year}{exam.questionNumber || q.index ? ` · questão ${exam.questionNumber || q.index}` : ''}</h2>
         </div>
-        <div className="row" style={{ gap: 6 }}>
-          {q.materia && MATERIA_LABEL[q.materia] && (
-            <span className="pill">{MATERIA_LABEL[q.materia]}</span>
-          )}
-          {q.dificuldade && <span className={`pill pill-${q.dificuldade}`}>{DIF_LABEL[q.dificuldade]}</span>}
-          <span className="pill pill-source">{q.fonteLabel}</span>
+        <div className="q-meta">
+          <span>{institutionName}</span>
+          {exam.phase && <span>Fase {exam.phase}</span>}
+          {exam.day && <span>Dia {exam.day}</span>}
+          {(exam.booklet?.label || exam.booklet?.code || q.cor) && <span>Caderno {exam.booklet?.label || exam.booklet?.code || q.cor}</span>}
+          {q.dificuldade && <span>{DIF_LABEL[q.dificuldade]}</span>}
+          {q.fonteLabel && <span>{q.fonteLabel}</span>}
         </div>
+        <div className="q-progress" role="progressbar" aria-label="Progresso do treino" aria-valuemin={0} aria-valuemax={total} aria-valuenow={index + 1}>
+          <span style={{ width: `${total ? ((index + 1) / total) * 100 : 0}%` }} />
+        </div>
+      </header>
+
+      <div className="q-classification" aria-label="Classificação pedagógica">
+        {areaLabel && <span>{areaLabel}</span>}
+        {subjectLabels.map(label => <span key={label}>{label}</span>)}
+        {displayTopics.length ? displayTopics.map((label, topicIndex) => <span key={`${label}-${topicIndex}`}>{label}</span>) : <span className="q-unclassified">Assunto ainda não classificado</span>}
       </div>
 
-      <Enunciado q={q} zoom={zoom} onToggleZoom={onZoom} />
+      <Enunciado q={q} />
 
       {q.isCrop && (
         <p className="muted" style={{ fontSize: '0.86rem', margin: '0 0 6px' }}>
-          Leia a questão no recorte oficial acima e marque sua alternativa abaixo:
+          Leia o enunciado e as alternativas no recorte e selecione a letra abaixo.
         </p>
       )}
 
@@ -86,7 +113,6 @@ export function QuestionCard({
                 <span className="alt-letter">{a.letter}</span>
                 <span className="alt-body">
                   {a.text || (q.isCrop ? `Alternativa ${a.letter}` : '')}
-                  {a.file && <img src={a.file} alt={`Alternativa ${a.letter}`} loading="lazy" />}
                 </span>
                 {isRight && <span className="alt-tag">✓ Correta</span>}
                 {isWrong && <span className="alt-tag">✗ Sua resposta</span>}
@@ -103,6 +129,7 @@ export function QuestionCard({
                   ✕
                 </button>
               )}
+              {a.file && <div className="alt-media"><QuestionImage src={a.file} alt={`Imagem da alternativa ${a.letter}`} /></div>}
             </div>
           );
         })}

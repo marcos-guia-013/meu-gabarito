@@ -1,9 +1,9 @@
 import './globals.css';
 
 export const metadata = {
-  title: 'Meu Gabarito — Questões reais do Enem grátis',
+  title: 'Meu Gabarito — Estude com intenção',
   description:
-    'Pratique questões oficiais do Enem (2009 a 2025) com filtro por área, matéria, dificuldade TRI, caderno de erros, redação e plano diário.',
+    'Prepare-se para o ENEM com questões, redação, plano de estudos e acompanhamento do seu progresso.',
 };
 
 const themeScript = `(function(){try{var t=localStorage.getItem('mg-tema');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);}else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches){document.documentElement.setAttribute('data-theme','dark');}}catch(e){}})();`;
@@ -16,7 +16,7 @@ export default function Layout({ children }) {
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Gabarito:wght@400;500;600;700;800&display=swap"
           rel="stylesheet"
         />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />

@@ -42,6 +42,14 @@ export function Redacao({ feitas, salvarFeitas }) {
 
   return (
     <div className="container-narrow stack">
+      <header className="page-heading">
+        <div>
+          <p className="page-kicker">Escrita e argumentação</p>
+          <h1>Prática de redação</h1>
+          <p>Escolha um tema, escreva seu rascunho e acompanhe sua autoavaliação.</p>
+        </div>
+        <span className="page-heading-note">Rascunho salvo neste navegador</span>
+      </header>
       <div className="card">
         <div className="row" style={{ marginBottom: 10 }}>
           <span className="pill pill-source">Tema {i + 1}/{TEMAS.length}</span>

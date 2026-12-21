@@ -1,3 +1,5 @@
+import { adaptLegacyQuestion } from './legacyAdapter.js';
+
 export function normalizarQuestao(raw = {}, contexto = {}) {
   if (!raw || typeof raw !== 'object') return null;
 
@@ -6,7 +8,7 @@ export function normalizarQuestao(raw = {}, contexto = {}) {
   const examType = raw.examType || raw.tipoProva || contexto.examType || 'ENEM';
   const sourceId = raw.fonte || raw.source || raw.providerId || contexto.sourceId || 'desconhecida';
 
-  return {
+  const legacy = {
     ...raw,
     id: raw.id || `${sourceId}-${year || 'sem-ano'}-${raw.index || 'sem-index'}`,
     index: raw.index ?? raw.numero ?? null,
@@ -19,7 +21,22 @@ export function normalizarQuestao(raw = {}, contexto = {}) {
     alternatives: Array.isArray(raw.alternatives) ? raw.alternatives : [],
     correctAlternative: raw.correctAlternative || raw.gabarito || '',
     files: Array.isArray(raw.files) ? raw.files : [],
+    rights: raw.rights || (contexto.rightsStatus ? {
+      status: contexto.rightsStatus,
+      licenseId: contexto.licenseId || null,
+      notes: contexto.licenseNotes || null,
+    } : undefined),
   };
+
+  const adapted = adaptLegacyQuestion(legacy, {
+    providerId: sourceId,
+    institution,
+    examId: examType,
+    examName: examType,
+    rightsStatus: contexto.rightsStatus,
+  });
+
+  return { ...legacy, canonicalQuestion: adapted.value };
 }
 
 export function normalizarQuestoes(rawQuestoes = [], contexto = {}) {
