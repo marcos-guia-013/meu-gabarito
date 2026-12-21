@@ -1,6 +1,15 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import plano from './plano.json';
+import {
+  calcularDesempenhoPorArea,
+  calcularDesempenhoPorDificuldade,
+  configBlocoPlano,
+  consolidarSessaoNoHistorico,
+  deveConfirmarTrocaSessao,
+  mergeErros,
+  registrarQuestaoNoHistorico,
+} from './lib/estudo';
 
 const AREAS = {
   'ciencias-natureza': 'Ciências da Natureza',
@@ -36,6 +45,11 @@ const MATERIAS_POR_AREA = {
     ['algebra', 'Álgebra e Funções'],
     ['geometria', 'Geometria'],
     ['estatistica', 'Estatística e Prob.'],
+  ],
+  linguagens: [
+    ['', 'Todas (Port. + idioma)'],
+    ['ingles', 'Inglês (só Q1–Q5)'],
+    ['espanhol', 'Espanhol (só Q1–Q5)'],
   ],
 };
 
@@ -108,14 +122,27 @@ const COMP = [
 ];
 
 const CHAVE_ERROS = 'meu-gabarito-erros';
+const CHAVE_SESSAO_ATIVA = 'meu-gabarito-sessao-ativa';
 const dia = (d = new Date()) => d.toLocaleDateString('sv-SE');
 const br = d => d.split('-').reverse().slice(0, 2).join('/');
 const relogio = s =>
   `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 const corBloco = t =>
-  ['Física', 'Química', 'Biologia', 'Redação', 'Inglês', 'Linguagens', 'Matemática'].findIndex(k =>
-    t.startsWith(k)
-  );
+  {
+    const texto = String(t).toLower();
+    if (texto.startsWith('física')) return 0;
+    if (texto.startsWith('química')) return 1;
+    if (texto.startsWith('biologia')) return 2;
+    if (texto.startsWith('redação')) return 3;
+    if (texto.startsWith('inglês')) return 4;
+    if (texto.startsWith('linguagens')) return 5;
+    if (texto.startsWith('matemática')) return 6;
+    if (texto.startsWith('história') || texto.startsWith('geografia')) return 4;
+    if (texto.startsWith('filosofia') || texto.startsWith('sociologia')) return 5;
+    if (texto.startsWith('caderno')) return 3;
+    if (texto.startsWith('simulado') || texto.startsWith('revisão')) return 6;
+    return 6;
+  };
 
 function linkAulaYouTube(q) {
   const termos = ['Enem', AREAS[q.area] || '', MATERIA_LABEL[q.materia] || ''];
@@ -338,6 +365,7 @@ export default function Pagina() {
   const [reveladas, setReveladas] = useState({});
   const [eliminadas, setEliminadas] = useState({});
   const [zoomMap, setZoomMap] = useState({});
+  const sessaoAtivaRef = useRef(null);
   const [fim, setFim] = useState(false);
   const [buscando, setBuscando] = useState(false);
   const [aviso, setAviso] = useState('');
@@ -367,6 +395,51 @@ export default function Pagina() {
     const t = setInterval(() => setSeg(s => s + 1), 1000);
     return () => clearInterval(t);
   }, [qs.length, fim]);
+
+  useEffect(() => {
+    if (!qs.length || !sessaoAtivaRef.current) return;
+    if (!Object.keys(resp).length) return;
+    const sessao = sessaoAtivaRef.current;
+    let nextHist = hist;
+    qs.forEach((q, i) => {
+      if (!resp[i]) return;
+      nextHist = registrarQuestaoNoHistorico(nextHist, {
+        sessao,
+        questao: q,
+        marcada: resp[i],
+        segTotal: seg,
+        dataStr: dia(),
+      });
+    });
+    setHist(nextHist);
+
+    try {
+      localStorage.setItem(
+        CHAVE_SESSAO_ATIVA,
+        JSON.stringify({ sessao, questoes: qs, resp, seg, fim })
+      );
+    } catch {}
+  }, [qs, resp, fim, seg, setHist]);
+
+  useEffect(() => {
+    function salvarAoSair() {
+      if (!sessaoAtivaRef.current || !qs.length) return;
+      try {
+        localStorage.setItem(
+          CHAVE_SESSAO_ATIVA,
+          JSON.stringify({
+            sessao: sessaoAtivaRef.current,
+            questoes: qs,
+            resp,
+            seg,
+            fim,
+          })
+        );
+      } catch {}
+    }
+    window.addEventListener('beforeunload', salvarAoSair);
+    return () => window.removeEventListener('beforeunload', salvarAoSair);
+  }, [qs, resp, seg, fim]);
 
   function alternarTema() {
     const proximo = tema === 'dark' ? 'light' : 'dark';
@@ -399,7 +472,7 @@ export default function Pagina() {
         nota: '',
       };
       setErros(prev => {
-        const next = [item, ...prev.filter(e => e.id !== item.id)];
+        const next = mergeErros(prev, [item]);
         try {
           localStorage.setItem(CHAVE_ERROS, JSON.stringify(next));
         } catch {}
@@ -456,6 +529,13 @@ export default function Pagina() {
     if (overrides.materia !== undefined) setMateria(overrides.materia);
     if (overrides.ano !== undefined) setAno(overrides.ano);
     if (overrides.fonte !== undefined) setFonte(overrides.fonte);
+    if (overrides.lingua !== undefined) setLingua(overrides.lingua);
+    if (overrides.qtd !== undefined) setQtd(overrides.qtd);
+
+    const apenasIdioma =
+      cfg.apenasIdioma ??
+      (cfg.area === 'linguagens' &&
+        (cfg.materia === 'ingles' || cfg.materia === 'espanhol'));
 
     setAba('treino');
     setBuscando(true);
@@ -480,6 +560,7 @@ export default function Pagina() {
       lingua: cfg.lingua,
       dificuldade: cfg.dificuldade,
       qtd: String(cfg.qtd),
+      apenasIdioma: apenasIdioma ? '1' : '0',
     });
 
     try {
@@ -487,6 +568,16 @@ export default function Pagina() {
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro || 'Erro ao buscar questões.');
       setQs(d.questoes || []);
+      sessaoAtivaRef.current = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        area: cfg.area,
+        ano: cfg.ano,
+        fonteUsada: d.fonteUsada,
+        aplicacao: d.aplicacaoUsada || cfg.aplicacao,
+        lingua: cfg.lingua,
+        apenasIdioma,
+        materia: cfg.materia,
+      };
       setMetaSessao({
         fonteUsada: d.fonteUsada,
         fonteLabel: d.fonteLabel,
@@ -516,6 +607,7 @@ export default function Pagina() {
   }
 
   function corrigirTudo() {
+    if (!qs.length) return;
     setFim(true);
     const revAll = {};
     const novosErros = [];
@@ -542,14 +634,27 @@ export default function Pagina() {
 
     setReveladas(revAll);
     const acertosSessao = qs.filter((q, i) => resp[i] === q.correctAlternative).length;
-    setHist(prev => [
-      ...prev,
-      { data: dia(), area, ano, acertos: acertosSessao, total: qs.length, seg, porDif },
-    ]);
-    salvarErros([
-      ...novosErros,
-      ...erros.filter(e => !novosErros.some(n => n.id === e.id)),
-    ]);
+    const sessao = sessaoAtivaRef.current;
+    if (sessao) {
+      setHist(prev =>
+        consolidarSessaoNoHistorico(prev, {
+          sessao,
+          questoes: qs,
+          resp,
+          segTotal: seg,
+          dataStr: dia(),
+        })
+      );
+    } else {
+      setHist(prev => [
+        ...prev,
+        { data: dia(), area, ano, acertos: acertosSessao, total: qs.length, seg, porDif },
+      ]);
+    }
+    salvarErros(mergeErros(erros, novosErros));
+    try {
+      localStorage.removeItem(CHAVE_SESSAO_ATIVA);
+    } catch {}
   }
 
   function toggleEliminada(idx, letter) {
@@ -603,26 +708,20 @@ export default function Pagina() {
   }
 
   function treinarBloco(titulo) {
-    const t = titulo.toLowerCase();
-    if (t.includes('redação')) {
+    const cfg = configBlocoPlano(titulo);
+    if (cfg.aba === 'redacao') {
       setAba('redacao');
       return;
     }
-    if (t.includes('caderno de erros')) {
+    if (cfg.aba === 'erros') {
       setAba('erros');
       return;
     }
-    if (t.includes('simulado geral')) {
-      comecar({ area: 'misto', materia: '', ano: 2025, qtd: 20 });
-      return;
+    comecar(cfg);
+    if (cfg.avisoInicial) {
+      setAviso(cfg.avisoInicial);
+      setAvisoTipo('info');
     }
-    if (t.includes('física')) comecar({ area: 'ciencias-natureza', materia: 'fisica', ano: 2023 });
-    else if (t.includes('química')) comecar({ area: 'ciencias-natureza', materia: 'quimica', ano: 2023 });
-    else if (t.includes('biologia')) comecar({ area: 'ciencias-natureza', materia: 'biologia', ano: 2023 });
-    else if (t.includes('matemática')) comecar({ area: 'matematica', materia: '', ano: 2025 });
-    else if (t.includes('inglês')) comecar({ area: 'linguagens', materia: '', lingua: 'ingles', ano: 2025, qtd: 5 });
-    else if (t.includes('linguagens')) comecar({ area: 'linguagens', materia: '', ano: 2025 });
-    else comecar({ area: 'misto', materia: '', ano: 2025 });
   }
 
   const acertos = qs.filter((q, i) => resp[i] === q.correctAlternative).length;
