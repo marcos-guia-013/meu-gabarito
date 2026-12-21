@@ -1,2 +1,2 @@
-{"name":"meu-gabarito","private":true,"scripts":{"dev":"next dev","build":"next build","start":"next start"},
+{"name":"meu-gabarito","private":true,"type":"module","scripts":{"dev":"next dev","build":"next build","start":"next start","test":"node --test tests/*.test.js"},
 "dependencies":{"next":"16.4.6","react":"19.2.9","react-dom":"19.2.9"}}

@@ -2,347 +2,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import plano from './plano.json';
 import {
-  calcularDesempenhoPorArea,
-  calcularDesempenhoPorDificuldade,
   configBlocoPlano,
   consolidarSessaoNoHistorico,
-  deveConfirmarTrocaSessao,
   mergeErros,
   registrarQuestaoNoHistorico,
 } from './lib/estudo';
+import { usarEstadoSalvo } from './lib/storage';
+import { br, corBloco, dia, relogio } from './lib/format';
+import {
+  AREA_COR,
+  AREAS,
+  ATALHOS_MATERIAS,
+  DIF_LABEL,
+  LETTERS,
+} from './lib/ui';
+import { Enunciado } from './components/Enunciado';
+import { Redacao } from './components/Redacao';
+import { TopNav } from './components/TopNav';
+import { FiltrosQuestoes } from './components/FiltrosQuestoes';
+import { linkAulaYouTube, QuestionCard } from './components/QuestionCard';
 
-const AREAS = {
-  'ciencias-natureza': 'Ciências da Natureza',
-  linguagens: 'Linguagens',
-  'ciencias-humanas': 'Ciências Humanas',
-  matematica: 'Matemática',
+const ROTAS = {
+  inicio: '/',
+  treino: '/questoes',
+  hoje: '/plano',
+  redacao: '/redacao',
+  progresso: '/desempenho',
+  erros: '/erros',
 };
-
-const AREA_COR = {
-  matematica: '#90abff',
-  linguagens: '#f68d8e',
-  'ciencias-humanas': '#ea9b55',
-  'ciencias-natureza': '#79c57c',
-  misto: '#9f75ff',
-};
-
-const MATERIAS_POR_AREA = {
-  'ciencias-natureza': [
-    ['', 'Todas'],
-    ['fisica', 'Física'],
-    ['quimica', 'Química'],
-    ['biologia', 'Biologia'],
-  ],
-  'ciencias-humanas': [
-    ['', 'Todas'],
-    ['historia', 'História'],
-    ['geografia', 'Geografia'],
-    ['filosofia', 'Filosofia'],
-    ['sociologia', 'Sociologia'],
-  ],
-  matematica: [
-    ['', 'Todas'],
-    ['algebra', 'Álgebra e Funções'],
-    ['geometria', 'Geometria'],
-    ['estatistica', 'Estatística e Prob.'],
-  ],
-  linguagens: [
-    ['', 'Todas (Port. + idioma)'],
-    ['ingles', 'Inglês (só Q1–Q5)'],
-    ['espanhol', 'Espanhol (só Q1–Q5)'],
-  ],
-};
-
-const MATERIA_LABEL = {
-  fisica: 'Física',
-  quimica: 'Química',
-  biologia: 'Biologia',
-  historia: 'História',
-  geografia: 'Geografia',
-  filosofia: 'Filosofia',
-  sociologia: 'Sociologia',
-  algebra: 'Álgebra e Funções',
-  geometria: 'Geometria',
-  estatistica: 'Estatística e Prob.',
-  ingles: 'Inglês',
-  espanhol: 'Espanhol',
-};
-
-const ATALHOS_MATERIAS = [
-  { nome: 'Matemática', area: 'matematica', materia: '', cor: '#90abff' },
-  { nome: 'Linguagens', area: 'linguagens', materia: '', cor: '#f68d8e' },
-  { nome: 'História', area: 'ciencias-humanas', materia: 'historia', cor: '#ea9b55' },
-  { nome: 'Geografia', area: 'ciencias-humanas', materia: 'geografia', cor: '#c3b145' },
-  { nome: 'Filosofia', area: 'ciencias-humanas', materia: 'filosofia', cor: '#c898ec' },
-  { nome: 'Sociologia', area: 'ciencias-humanas', materia: 'sociologia', cor: '#ec8cbb' },
-  { nome: 'Biologia', area: 'ciencias-natureza', materia: 'biologia', cor: '#79c57c' },
-  { nome: 'Química', area: 'ciencias-natureza', materia: 'quimica', cor: '#2dcab3' },
-  { nome: 'Física', area: 'ciencias-natureza', materia: 'fisica', cor: '#39c0ec' },
-];
-
-const ANOS = Array.from({ length: 2025 - 2009 + 1 }, (_, i) => 2025 - i);
-
-const FONTES = [
-  { id: 'auto', label: 'Automático (recomendado)' },
-  { id: 'atlas', label: 'Atlas ENEM · Prova oficial (2016–2025)' },
-  { id: 'enemdev', label: 'enem.dev · Texto + imagens (2009–2023)' },
-  { id: 'maritaca', label: 'Maritaca · Texto + acessib. (2022–2024)' },
-  { id: 'hf-challenge', label: 'ENEM Challenge · Texto (2009–2017)' },
-];
-
-const DIF_LABEL = { facil: 'Fácil', media: 'Média', dificil: 'Difícil' };
-const LETTERS = ['A', 'B', 'C', 'D', 'E'];
-
-const ABAS = {
-  inicio: 'Início',
-  treino: 'Questões',
-  hoje: 'Hoje',
-  redacao: 'Redação',
-  progresso: 'Progresso',
-  erros: 'Erros',
-};
-
-const TEMAS = [
-  'Os desafios da saúde mental entre jovens no Brasil',
-  'Caminhos para reduzir o desperdício de alimentos',
-  'O acesso à água potável em questão no Brasil',
-  'Desinformação nas redes e seus efeitos na sociedade',
-  'A valorização das culturas regionais brasileiras',
-  'Mobilidade urbana e desigualdade no Brasil',
-  'Desafios para a valorização do Sistema Único de Saúde (SUS)',
-  'A persistência da insegurança alimentar e o papel do Estado',
-];
-
-const COMP = [
-  'Escrevi na norma culta da língua portuguesa',
-  'Entendi o tema e usei repertório sociocultural produtivo',
-  'Organizei argumentos em defesa de uma tese clara',
-  'Liguei bem frases e parágrafos com conectivos',
-  'Fiz proposta com agente, ação, meio, finalidade e detalhamento',
-];
 
 const CHAVE_ERROS = 'meu-gabarito-erros';
 const CHAVE_SESSAO_ATIVA = 'meu-gabarito-sessao-ativa';
-const dia = (d = new Date()) => d.toLocaleDateString('sv-SE');
-const br = d => d.split('-').reverse().slice(0, 2).join('/');
-const relogio = s =>
-  `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-const corBloco = t =>
-  {
-    const texto = String(t).toLower();
-    if (texto.startsWith('física')) return 0;
-    if (texto.startsWith('química')) return 1;
-    if (texto.startsWith('biologia')) return 2;
-    if (texto.startsWith('redação')) return 3;
-    if (texto.startsWith('inglês')) return 4;
-    if (texto.startsWith('linguagens')) return 5;
-    if (texto.startsWith('matemática')) return 6;
-    if (texto.startsWith('história') || texto.startsWith('geografia')) return 4;
-    if (texto.startsWith('filosofia') || texto.startsWith('sociologia')) return 5;
-    if (texto.startsWith('caderno')) return 3;
-    if (texto.startsWith('simulado') || texto.startsWith('revisão')) return 6;
-    return 6;
-  };
 
-function linkAulaYouTube(q) {
-  const termos = ['Enem', AREAS[q.area] || '', MATERIA_LABEL[q.materia] || ''];
-  if (q.habilidadeTexto) {
-    termos.push(q.habilidadeTexto.split(/[.,;]/)[0].slice(0, 65));
-  } else if (q.year && q.index) {
-    termos.push(String(q.year), `questão ${q.index}`);
-  }
-  const query = encodeURIComponent(termos.filter(Boolean).join(' '));
-  return `https://www.youtube.com/results?search_query=${query}`;
-}
-
-function useSalvo(chave, inicial) {
-  const [v, set] = useState(inicial);
-  useEffect(() => {
-    try {
-      const x = JSON.parse(localStorage.getItem(chave));
-      if (x !== null && x !== undefined) set(x);
-    } catch {}
-  }, [chave]);
-  const salvar = useCallback(
-    n => {
-      set(prev => {
-        const val = typeof n === 'function' ? n(prev) : n;
-        try {
-          localStorage.setItem(chave, JSON.stringify(val));
-        } catch {}
-        return val;
-      });
-    },
-    [chave]
-  );
-  return [v, salvar];
-}
-
-function Texto({ t }) {
-  if (!t) return null;
-  const blocos = String(t).split(/(!\[[^\]]*\]\([^)]+\)|\*\*[^*]+\*\*|##\s[^\n]+)/);
-  return (
-    <div className="q-text">
-      {blocos.map((s, i) => {
-        const img = s.match(/^!\[[^\]]*\]\(([^)]+)\)$/);
-        if (img) return <img key={i} src={img[1]} alt="Imagem da questão" loading="lazy" />;
-        if (s.startsWith('**') && s.endsWith('**')) return <strong key={i}>{s.slice(2, -2)}</strong>;
-        if (s.startsWith('## ')) return <strong key={i} style={{ display: 'block', fontSize: '1.05em', marginBottom: 4 }}>{s.slice(3)}</strong>;
-        return s;
-      })}
-    </div>
-  );
-}
-
-function Enunciado({ q, zoom, onToggleZoom }) {
-  if (q.isCrop) {
-    return (
-      <div className={`crop-wrap ${zoom ? 'zoomed' : ''}`}>
-        <div className="crop-toolbar">
-          <span>
-            Caderno oficial INEP{q.cor ? ` · ${q.cor}` : ''}
-            {q.aplicacao ? ` · ${q.aplicacao}` : ''}
-          </span>
-          <button type="button" className="btn btn-sm" onClick={onToggleZoom}>
-            {zoom ? 'Ajustar' : 'Ampliar'}
-          </button>
-        </div>
-        {(q.files || []).map(f => (
-          <img
-            key={f}
-            src={f}
-            alt={`Recorte oficial Enem ${q.year} questão ${q.index}`}
-            onClick={onToggleZoom}
-            loading="lazy"
-          />
-        ))}
-      </div>
-    );
-  }
-
-  const extras = (q.files || []).filter(f => !q.context?.includes(f));
-  return (
-    <>
-      <Texto t={q.context} />
-      {extras.map(f => (
-        <div key={f} className="crop-wrap">
-          <img src={f} alt="Imagem da questão" loading="lazy" />
-        </div>
-      ))}
-      {q.alternativesIntroduction && (
-        <div className="q-intro">
-          <Texto t={q.alternativesIntroduction} />
-        </div>
-      )}
-      {q.descricaoAcessivel?.length > 0 && (
-        <details>
-          <summary>Descrição das imagens (acessibilidade)</summary>
-          {q.descricaoAcessivel.map((d, idx) => (
-            <p key={idx} className="muted" style={{ margin: '6px 0 0' }}>
-              {d}
-            </p>
-          ))}
-        </details>
-      )}
-    </>
-  );
-}
-
-function Redacao({ feitas, salvarFeitas }) {
-  const [i, setI] = useState(0);
-  const [fimEm, setFimEm] = useState(0);
-  const [agora, setAgora] = useState(0);
-  const [ok, setOk] = useState({});
-  const [texto, setTexto] = useSalvo('mg-redacao', '');
-
-  useEffect(() => {
-    if (!fimEm) return;
-    const t = setInterval(() => setAgora(Date.now()), 500);
-    return () => clearInterval(t);
-  }, [fimEm]);
-
-  const resta = fimEm ? Math.max(0, Math.round((fimEm - agora) / 1000)) : 3600;
-  const palavras = texto.trim() ? texto.trim().split(/\s+/).length : 0;
-  const linhasEstimadas = Math.round(palavras / 10);
-
-  return (
-    <div className="container-narrow stack">
-      <div className="card">
-        <div className="row" style={{ marginBottom: 10 }}>
-          <span className="pill pill-source">Tema {i + 1}/{TEMAS.length}</span>
-          <span className="spacer" />
-          <span className="pill pill-timer">{relogio(resta)}</span>
-        </div>
-        <h2 style={{ fontSize: '1.35rem', marginBottom: 12 }}>{TEMAS[i]}</h2>
-        <div className="row" style={{ marginBottom: 16 }}>
-          <button className="btn btn-sm" onClick={() => setI((i + 1) % TEMAS.length)}>
-            Outro tema
-          </button>
-          <button
-            className="btn btn-sm btn-primary"
-            onClick={() => {
-              setAgora(Date.now());
-              setFimEm(fimEm ? 0 : Date.now() + 3600000);
-            }}
-          >
-            {fimEm ? 'Zerar cronômetro' : 'Iniciar 1 hora'}
-          </button>
-        </div>
-        <label className="field">
-          <span>Sua redação (salva automaticamente neste navegador)</span>
-          <textarea
-            className="redacao-area"
-            placeholder="Escreva sua proposta dissertativo-argumentativa aqui..."
-            value={texto}
-            onChange={e => setTexto(e.target.value)}
-          />
-        </label>
-        <div className="row muted" style={{ marginTop: 8, fontSize: '0.86rem' }}>
-          <span>{palavras} palavras</span>
-          <span>·</span>
-          <span>{texto.length} caracteres</span>
-          <span>·</span>
-          <span>≈ {linhasEstimadas} linhas manuscritas</span>
-        </div>
-      </div>
-
-      <div className="card">
-        <h3 style={{ marginBottom: 10 }}>Autoavaliação · 5 competências do Enem</h3>
-        {COMP.map((c, n) => (
-          <label className="check-row" key={c}>
-            <input
-              type="checkbox"
-              checked={!!ok[n]}
-              onChange={e => setOk({ ...ok, [n]: e.target.checked })}
-            />
-            <span>
-              <strong>C{n + 1}:</strong> {c}
-            </span>
-          </label>
-        ))}
-        <div className="row" style={{ marginTop: 14 }}>
-          <button
-            className="btn btn-primary"
-            onClick={() => {
-              salvarFeitas([...feitas, dia()]);
-              setOk({});
-            }}
-          >
-            Marcar redação como concluída ({feitas.length})
-          </button>
-          {feitas.length > 0 && (
-            <span className="muted" style={{ fontSize: '0.86rem' }}>
-              Última: {br(feitas.at(-1))}
-            </span>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function Pagina() {
-  const [aba, setAba] = useState('inicio');
+export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }) {
+  const [aba, setAba] = useState(abaInicial);
   const [tema, setTema] = useState('light');
 
   // Filtros de treino
@@ -354,7 +47,7 @@ export default function Pagina() {
   const [lingua, setLingua] = useState('ingles');
   const [dificuldade, setDificuldade] = useState('');
   const [qtd, setQtd] = useState(10);
-  const [modo, setModo] = useState('estudo'); // 'estudo' | 'simulado'
+  const [modo, setModo] = useState(modoInicial); // 'estudo' | 'simulado'
   const [verTodas, setVerTodas] = useState(false);
 
   // Estado da sessão
@@ -375,9 +68,9 @@ export default function Pagina() {
   // Dados salvos (compatível com chaves antigas)
   const [erros, setErros] = useState([]);
   const [filtroErro, setFiltroErro] = useState('');
-  const [hist, setHist] = useSalvo('mg-hist', []);
-  const [feitos, setFeitos] = useSalvo('mg-feitos', {});
-  const [redacoes, setRedacoes] = useSalvo('mg-redacoes', []);
+  const [hist, setHist] = usarEstadoSalvo('mg-hist', []);
+  const [feitos, setFeitos] = usarEstadoSalvo('mg-feitos', {});
+  const [redacoes, setRedacoes] = usarEstadoSalvo('mg-redacoes', []);
   const [data, setData] = useState(plano[0].d);
 
   useEffect(() => {
@@ -395,6 +88,25 @@ export default function Pagina() {
     const t = setInterval(() => setSeg(s => s + 1), 1000);
     return () => clearInterval(t);
   }, [qs.length, fim]);
+
+  const navegarPara = useCallback(proximaAba => {
+    setAba(proximaAba);
+    const rota = ROTAS[proximaAba];
+    if (rota && window.location.pathname !== rota) {
+      window.history.pushState({}, '', rota);
+    }
+  }, []);
+
+  useEffect(() => {
+    const atualizarRota = () => {
+      const abaDaRota = Object.entries(ROTAS).find(
+        ([, rota]) => rota === window.location.pathname
+      )?.[0];
+      if (abaDaRota) setAba(abaDaRota);
+    };
+    window.addEventListener('popstate', atualizarRota);
+    return () => window.removeEventListener('popstate', atualizarRota);
+  }, []);
 
   useEffect(() => {
     if (!qs.length || !sessaoAtivaRef.current) return;
@@ -537,7 +249,7 @@ export default function Pagina() {
       (cfg.area === 'linguagens' &&
         (cfg.materia === 'ingles' || cfg.materia === 'espanhol'));
 
-    setAba('treino');
+    navegarPara('treino');
     setBuscando(true);
     setAviso('Buscando questões reais do Enem...');
     setAvisoTipo('info');
@@ -710,11 +422,11 @@ export default function Pagina() {
   function treinarBloco(titulo) {
     const cfg = configBlocoPlano(titulo);
     if (cfg.aba === 'redacao') {
-      setAba('redacao');
+      navegarPara('redacao');
       return;
     }
     if (cfg.aba === 'erros') {
-      setAba('erros');
+      navegarPara('erros');
       return;
     }
     comecar(cfg);
@@ -740,226 +452,17 @@ export default function Pagina() {
     return acc;
   }, [hist]);
 
-  function renderQuestao(q, i) {
-    const marcada = resp[i];
-    const revelada = fim || !!reveladas[i];
-    const acertou = marcada === q.correctAlternative;
-
-    return (
-      <article className="card q-card" key={q.id || `${q.year}-${q.index}-${i}`}>
-        <div className="q-head">
-          <div className="q-title">
-            <span
-              className="materia-dot"
-              style={{ background: AREA_COR[q.area] || 'var(--brand)' }}
-            />
-            <span>
-              Questão {i + 1} · Enem {q.year} · {AREAS[q.area] || q.area}
-              {q.index ? ` (Q${q.index})` : ''}
-            </span>
-          </div>
-          <div className="row" style={{ gap: 6 }}>
-            {q.materia && MATERIA_LABEL[q.materia] && (
-              <span className="pill">{MATERIA_LABEL[q.materia]}</span>
-            )}
-            {q.dificuldade && (
-              <span className={`pill pill-${q.dificuldade}`}>
-                {DIF_LABEL[q.dificuldade]}
-              </span>
-            )}
-            <span className="pill pill-source">{q.fonteLabel}</span>
-          </div>
-        </div>
-
-        <Enunciado
-          q={q}
-          zoom={!!zoomMap[i]}
-          onToggleZoom={() => setZoomMap(prev => ({ ...prev, [i]: !prev[i] }))}
-        />
-
-        {q.isCrop && (
-          <p className="muted" style={{ fontSize: '0.86rem', margin: '0 0 6px' }}>
-            Leia a questão no recorte oficial acima e marque sua alternativa abaixo:
-          </p>
-        )}
-
-        <div className="alts">
-          {q.alternatives.map(a => {
-            const isSel = marcada === a.letter;
-            const isElim = !!eliminadas[`${i}|${a.letter}`];
-            const isRight = revelada && a.letter === q.correctAlternative;
-            const isWrong = revelada && isSel && !isRight;
-            const cls = [
-              'alt',
-              isRight ? 'correct' : isWrong ? 'wrong' : isSel ? 'selected' : '',
-              isElim && !revelada ? 'eliminated' : '',
-            ]
-              .filter(Boolean)
-              .join(' ');
-
-            return (
-              <div className="alt-row" key={a.letter}>
-                <button
-                  type="button"
-                  className={cls}
-                  disabled={revelada}
-                  aria-pressed={isSel}
-                  onClick={() => setResp(prev => ({ ...prev, [i]: a.letter }))}
-                >
-                  <span className="alt-letter">{a.letter}</span>
-                  <span className="alt-body">
-                    {a.text || (q.isCrop ? `Alternativa ${a.letter}` : '')}
-                    {a.file && <img src={a.file} alt={`Alternativa ${a.letter}`} loading="lazy" />}
-                  </span>
-                  {isRight && <span className="alt-tag">✓ Correta</span>}
-                  {isWrong && <span className="alt-tag">✗ Sua resposta</span>}
-                </button>
-                {!revelada && (
-                  <button
-                    type="button"
-                    className="alt-elim"
-                    aria-pressed={isElim}
-                    title={`Riscar alternativa ${a.letter}`}
-                    aria-label={`Riscar alternativa ${a.letter}`}
-                    onClick={() => toggleEliminada(i, a.letter)}
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {revelada && (
-          <div className={`feedback ${acertou ? 'ok' : 'err'}`}>
-            <p className="feedback-title">
-              {acertou
-                ? '✓ Você acertou!'
-                : `✗ Gabarito: ${q.correctAlternative}${marcada ? ` (você marcou ${marcada})` : ' (em branco)'}`}
-            </p>
-            {(q.taxaAcerto !== null || q.triB !== null) && (
-              <p className="feedback-meta">
-                {q.taxaAcerto !== null && (
-                  <>
-                    <strong>{q.taxaAcerto}%</strong> dos participantes acertaram no Enem ·{' '}
-                  </>
-                )}
-                {q.triB !== null && (
-                  <>
-                    Dificuldade TRI (b): <strong>{q.triB}</strong>
-                  </>
-                )}
-              </p>
-            )}
-            {q.competencia && (
-              <p className="feedback-meta">
-                <strong>{q.competencia}</strong>
-                {q.habilidadeTexto ? ` — ${q.habilidadeTexto}` : ''}
-              </p>
-            )}
-            <div className="feedback-actions">
-              <a
-                className="btn btn-sm btn-yt"
-                href={linkAulaYouTube(q)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                ▶ Ver aula do tópico no YouTube
-              </a>
-              {!acertou && (
-                <span className="pill">Salva no Caderno de Erros</span>
-              )}
-            </div>
-          </div>
-        )}
-
-        {!verTodas && (
-          <div className="q-footer">
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={i === 0}
-              onClick={() => setAtual(i - 1)}
-            >
-              ← Anterior
-            </button>
-            <span className="kbd-hint">Atalhos: A–E marca · Enter corrige · ← → navega</span>
-            <div className="row" style={{ gap: 8 }}>
-              {modo === 'estudo' && !revelada && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={!marcada}
-                  onClick={() => confirmarQuestao(i)}
-                >
-                  Responder
-                </button>
-              )}
-              {i < qs.length - 1 ? (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => setAtual(i + 1)}
-                >
-                  Próxima →
-                </button>
-              ) : (
-                !fim && (
-                  <button type="button" className="btn btn-primary btn-sm" onClick={corrigirTudo}>
-                    Finalizar ({Object.keys(resp).length}/{qs.length})
-                  </button>
-                )
-              )}
-            </div>
-          </div>
-        )}
-      </article>
-    );
-  }
 
   return (
     <>
-      <header className="topo">
-        <div className="topo-miolo">
-          <button type="button" className="marca" onClick={() => setAba('inicio')}>
-            <span className="marca-logo" aria-hidden="true">G</span>
-            <span>
-              Meu <em>Gabarito</em>
-            </span>
-          </button>
-
-          <nav className="nav" aria-label="Navegação principal">
-            {Object.entries(ABAS).map(([k, v]) => (
-              <button
-                key={k}
-                type="button"
-                className="nav-btn"
-                aria-pressed={aba === k}
-                onClick={() => setAba(k)}
-              >
-                {v}
-                {k === 'erros' && erros.length > 0 && (
-                  <span className="nav-badge">{erros.length}</span>
-                )}
-              </button>
-            ))}
-          </nav>
-
-          <div className="topo-acoes">
-            {seguidos > 0 && <span className="pill">🔥 {seguidos}d</span>}
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={alternarTema}
-              title={tema === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'}
-              aria-label="Alternar tema claro e escuro"
-            >
-              {tema === 'dark' ? '☀' : '☾'}
-            </button>
-          </div>
-        </div>
-      </header>
+      <TopNav
+        aba={aba}
+        errosCount={erros.length}
+        seguidos={seguidos}
+        tema={tema}
+        navegarPara={navegarPara}
+        alternarTema={alternarTema}
+      />
 
       <main className="container">
         {aba === 'inicio' && (
@@ -986,7 +489,7 @@ export default function Pagina() {
                   <button
                     type="button"
                     className="btn btn-lg"
-                    onClick={() => setAba('hoje')}
+                    onClick={() => navegarPara('hoje')}
                   >
                     Ver plano de hoje ({prontosHoje}/{hoje.b.length})
                   </button>
@@ -1091,132 +594,19 @@ export default function Pagina() {
 
         {aba === 'treino' && (
           <div className="container-narrow">
-            <section className="card filter-panel">
-              <div className="area-tabs">
-                {[...Object.entries(AREAS), ['misto', 'Todas (Misto)']].map(([k, label]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    className="area-tab"
-                    aria-pressed={area === k}
-                    onClick={() => {
-                      setArea(k);
-                      setMateria('');
-                    }}
-                  >
-                    <span
-                      className="materia-dot"
-                      style={{ background: area === k ? '#fff' : AREA_COR[k] }}
-                    />
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="filter-grid">
-                <label className="field">
-                  <span>Ano</span>
-                  <select value={ano} onChange={e => setAno(Number(e.target.value))}>
-                    {ANOS.map(a => (
-                      <option key={a} value={a}>
-                        Enem {a}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                {MATERIAS_POR_AREA[area] && (
-                  <label className="field">
-                    <span>Matéria (aprox.)</span>
-                    <select value={materia} onChange={e => setMateria(e.target.value)}>
-                      {MATERIAS_POR_AREA[area].map(([v, n]) => (
-                        <option key={v} value={v}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-
-                {area === 'linguagens' && (
-                  <label className="field">
-                    <span>Idioma</span>
-                    <select value={lingua} onChange={e => setLingua(e.target.value)}>
-                      <option value="ingles">Inglês</option>
-                      <option value="espanhol">Espanhol</option>
-                    </select>
-                  </label>
-                )}
-
-                <label className="field">
-                  <span>Fonte</span>
-                  <select value={fonte} onChange={e => setFonte(e.target.value)}>
-                    {FONTES.map(f => (
-                      <option key={f.id} value={f.id}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="field">
-                  <span>Dificuldade (TRI)</span>
-                  <select value={dificuldade} onChange={e => setDificuldade(e.target.value)}>
-                    <option value="">Todas</option>
-                    <option value="facil">Fácil</option>
-                    <option value="media">Média</option>
-                    <option value="dificil">Difícil</option>
-                  </select>
-                </label>
-
-                <label className="field">
-                  <span>Aplicação</span>
-                  <select value={aplicacao} onChange={e => setAplicacao(e.target.value)}>
-                    <option value="Regular">Regular</option>
-                    <option value="Reaplicação">Reaplicação / PPL</option>
-                  </select>
-                </label>
-
-                <label className="field">
-                  <span>Quantidade</span>
-                  <select value={qtd} onChange={e => setQtd(Number(e.target.value))}>
-                    {[5, 10, 15, 20, 45].map(n => (
-                      <option key={n} value={n}>
-                        {n} questões
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <div className="filter-footer">
-                <div className="mode-switch" role="group" aria-label="Modo de resolução">
-                  <button
-                    type="button"
-                    aria-pressed={modo === 'estudo'}
-                    onClick={() => setModo('estudo')}
-                  >
-                    Modo Estudo (na hora)
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={modo === 'simulado'}
-                    onClick={() => setModo('simulado')}
-                  >
-                    Modo Simulado (no fim)
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={buscando}
-                  onClick={() => comecar()}
-                >
-                  {buscando ? 'Buscando...' : `Começar ${qtd} questões`}
-                </button>
-              </div>
-            </section>
+            <FiltrosQuestoes
+              ano={ano} setAno={setAno}
+              area={area} setArea={setArea}
+              materia={materia} setMateria={setMateria}
+              lingua={lingua} setLingua={setLingua}
+              fonte={fonte} setFonte={setFonte}
+              dificuldade={dificuldade} setDificuldade={setDificuldade}
+              aplicacao={aplicacao} setAplicacao={setAplicacao}
+              qtd={qtd} setQtd={setQtd}
+              modo={modo} setModo={setModo}
+              buscando={buscando}
+              onComecar={() => comecar()}
+            />
 
             {aviso && (
               <div className={`status-bar ${avisoTipo === 'warn' ? 'warn' : avisoTipo === 'err' ? 'err' : ''}`} role="status">
@@ -1297,7 +687,7 @@ export default function Pagina() {
                   <button type="button" className="btn btn-primary" onClick={() => comecar()}>
                     Novo treino
                   </button>
-                  <button type="button" className="btn" onClick={() => setAba('erros')}>
+                  <button type="button" className="btn" onClick={() => navegarPara('erros')}>
                     Ver caderno de erros ({erros.length})
                   </button>
                 </div>
@@ -1305,7 +695,51 @@ export default function Pagina() {
             )}
 
             {qs.length > 0 &&
-              (verTodas ? qs.map((q, i) => renderQuestao(q, i)) : renderQuestao(qs[atual], atual))}
+              (verTodas
+                ? qs.map((q, i) => (
+                    <QuestionCard
+                      key={q.id || i}
+                      q={q}
+                      index={i}
+                      marcada={resp[i]}
+                      revelada={!!reveladas[i]}
+                      eliminada={eliminadas}
+                      zoom={!!zoomMap[i]}
+                      modo={modo}
+                      fim={fim}
+                      verTodas={verTodas}
+                      total={qs.length}
+                      onMarcar={letter => setResp(prev => ({ ...prev, [i]: letter }))}
+                      onEliminar={letter => toggleEliminada(i, letter)}
+                      onZoom={() => setZoomMap(prev => ({ ...prev, [i]: !prev[i] }))}
+                      onResponder={() => confirmarQuestao(i)}
+                      onAnterior={() => setAtual(i - 1)}
+                      onProxima={() => setAtual(i + 1)}
+                      onCorrigir={corrigirTudo}
+                    />
+                  ))
+                : (
+                    <QuestionCard
+                      key={qs[atual].id || atual}
+                      q={qs[atual]}
+                      index={atual}
+                      marcada={resp[atual]}
+                      revelada={!!reveladas[atual]}
+                      eliminada={eliminadas}
+                      zoom={!!zoomMap[atual]}
+                      modo={modo}
+                      fim={fim}
+                      verTodas={verTodas}
+                      total={qs.length}
+                      onMarcar={letter => setResp(prev => ({ ...prev, [atual]: letter }))}
+                      onEliminar={letter => toggleEliminada(atual, letter)}
+                      onZoom={() => setZoomMap(prev => ({ ...prev, [atual]: !prev[atual] }))}
+                      onResponder={() => confirmarQuestao(atual)}
+                      onAnterior={() => setAtual(a => a - 1)}
+                      onProxima={() => setAtual(a => a + 1)}
+                      onCorrigir={corrigirTudo}
+                    />
+                  ))}
 
             {qs.length > 0 && verTodas && !fim && (
               <button
