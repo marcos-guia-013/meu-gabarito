@@ -96,6 +96,7 @@ export async function GET(req) {
   const subjectId = p.get('subjectId') || '';
   const topicQuery = p.get('topicId') || p.get('assunto') || '';
   const subtopicQuery = p.get('subtopicId') || p.get('subtopico') || '';
+  const classificationFilter = p.get('classificacao') || '';
   const subject = subjectId ? localizarNoTaxonomia(subjectId, ['subject']) : null;
   const topicTypes = p.has('assunto') ? ['unit', 'topic', 'subtopic', 'concept'] : ['unit', 'topic'];
   const topic = topicQuery ? localizarNoTaxonomia(topicQuery, topicTypes) : null;
@@ -103,6 +104,9 @@ export async function GET(req) {
   if (subjectId && !subject) return erroApi('SUBJECT_UNKNOWN', 'Matéria não cadastrada na taxonomia.', 400);
   if (topicQuery && !topic) return erroApi('TOPIC_UNKNOWN', 'Assunto não cadastrado na taxonomia.', 400);
   if (subtopicQuery && !subtopic) return erroApi('SUBTOPIC_UNKNOWN', 'Subtópico não cadastrado na taxonomia.', 400);
+  if (classificationFilter && !['classificadas', 'nao-classificadas'].includes(classificationFilter)) {
+    return erroApi('CLASSIFICATION_INVALID', 'Filtro de classificação inválido.', 400);
+  }
   const qtd = Math.min(45, Math.max(1, Number(p.get('qtd')) || 10));
 
   if (!Number.isInteger(ano) || ano <= 0) return erroApi('YEAR_REQUIRED', 'Informe um ano válido.', 400);
@@ -124,7 +128,7 @@ export async function GET(req) {
     const provider = obterProvedor(providerId);
     try {
       const raw = await buscarNoProvedor(provider, {
-        ano, year: ano, area, materia, lingua, apenasIdioma, aplicacao, dificuldade,
+        ano, year: ano, area, materia: subject ? '' : materia, lingua, apenasIdioma, aplicacao, dificuldade,
         institutionId: institution.id, examId: exam.id, phase, day, edition, booklet,
       });
       hadResponse = true;
@@ -151,10 +155,13 @@ export async function GET(req) {
         const subjectIds = [classification.subject?.id, ...(classification.subjects || []).map(item => item.id)];
         const topicIds = [classification.topic?.id, ...(classification.topics || []).map(item => item.id)];
         const subtopicIds = [classification.subtopic?.id, ...(classification.subtopics || []).map(item => item.id)];
+        const hasPedagogicalClassification = subjectIds.some(Boolean) || topicIds.some(Boolean) || subtopicIds.some(Boolean);
         const topicAndChildIds = topic ? [topic.id, ...descendentesTaxonomia(topic.id).map(item => item.id)] : [];
         return (!subject || subjectIds.includes(subject.id)) &&
           (!topic || topicAndChildIds.some(id => topicIds.includes(id) || subtopicIds.includes(id))) &&
           (!subtopic || subtopicIds.includes(subtopic.id)) &&
+          (classificationFilter !== 'classificadas' || hasPedagogicalClassification) &&
+          (classificationFilter !== 'nao-classificadas' || !hasPedagogicalClassification) &&
           correspondeFiltro(metadata.phase, phase) &&
           correspondeFiltro(metadata.day, day) &&
           correspondeFiltro(metadata.edition, edition) &&
@@ -202,5 +209,13 @@ export async function GET(req) {
   if (!hadResponse && errors.length && errors.every(item => item.code !== 'NO_QUESTIONS')) {
     return erroApi('PROVIDERS_UNAVAILABLE', 'Os provedores selecionados estão indisponíveis no momento.', 503, errors);
   }
-  return erroApi('NO_QUESTIONS', 'Não encontramos questões para esta combinação de filtros.', 404, errors);
+  const taxonomyFilterActive = !!subject || !!topic || !!subtopic || classificationFilter === 'classificadas';
+  return erroApi(
+    'NO_QUESTIONS',
+    taxonomyFilterActive
+      ? 'Ainda não há questões com essa classificação confirmada. Nenhuma associação foi presumida.'
+      : 'Não encontramos questões para esta combinação de filtros.',
+    404,
+    errors
+  );
 }

@@ -106,3 +106,26 @@ test('Maritaca não retorna questões de Espanhol', () => {
 
   assert.deepEqual(resultado, []);
 });
+
+test('filtro por classificação separa somente registros com vínculo confirmado', async () => {
+  registrarProvedor({
+    id: 'fuvest-classificacao-teste',
+    label: 'Fonte sintética de classificação',
+    institutionId: 'fuvest',
+    examId: 'vestibular-fuvest',
+    fetchQuestions: async () => [
+      { id: 'mapped', year: 2024, area: 'matematica', materia: 'matematica', source: 'fixture', alternatives: [{ letter: 'A', text: 'a' }], correctAlternative: 'A' },
+      { id: 'unmapped', year: 2024, area: 'matematica', source: 'fixture', alternatives: [{ letter: 'A', text: 'a' }], correctAlternative: 'A' },
+    ],
+  });
+
+  const mapped = await GET(new Request('http://localhost/api/questoes?institutionId=fuvest&examId=vestibular-fuvest&ano=2024&area=misto&fonte=fuvest-classificacao-teste&classificacao=classificadas'));
+  const mappedBody = await mapped.json();
+  assert.equal(mapped.status, 200);
+  assert.deepEqual(mappedBody.questoes.map(question => question.id), ['mapped']);
+
+  const unmapped = await GET(new Request('http://localhost/api/questoes?institutionId=fuvest&examId=vestibular-fuvest&ano=2024&area=misto&fonte=fuvest-classificacao-teste&classificacao=nao-classificadas'));
+  const unmappedBody = await unmapped.json();
+  assert.equal(unmapped.status, 200);
+  assert.deepEqual(unmappedBody.questoes.map(question => question.id), ['unmapped']);
+});

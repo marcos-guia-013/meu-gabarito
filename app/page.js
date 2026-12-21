@@ -42,6 +42,13 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
   const [ano, setAno] = useState(2025);
   const [area, setArea] = useState('ciencias-natureza');
   const [materia, setMateria] = useState('');
+  const [subjectId, setSubjectId] = useState('');
+  const [unitId, setUnitId] = useState('');
+  const [topicId, setTopicId] = useState('');
+  const [subtopicId, setSubtopicId] = useState('');
+  const [classificationFilter, setClassificationFilter] = useState('');
+  const [institutionId, setInstitutionId] = useState('inep');
+  const [examId, setExamId] = useState('enem');
   const [fonte, setFonte] = useState('auto');
   const [aplicacao, setAplicacao] = useState('Regular');
   const [lingua, setLingua] = useState('ingles');
@@ -57,7 +64,6 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
   const [resp, setResp] = useState({});
   const [reveladas, setReveladas] = useState({});
   const [eliminadas, setEliminadas] = useState({});
-  const [zoomMap, setZoomMap] = useState({});
   const sessaoAtivaRef = useRef(null);
   const [fim, setFim] = useState(false);
   const [buscando, setBuscando] = useState(false);
@@ -225,10 +231,19 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
   const totalSeg = hist.reduce((s, h) => s + (h.seg || 0), 0);
 
   async function comecar(overrides = {}) {
+    const resetsTaxonomy = overrides.area !== undefined && overrides.subjectId === undefined;
+    const overrideSubjectId = overrides.subjectId ?? (overrides.materia ? `subject:${overrides.materia}` : '');
     const cfg = {
       ano,
       area,
       materia,
+      subjectId: resetsTaxonomy ? overrideSubjectId : subjectId,
+      unitId: resetsTaxonomy ? '' : unitId,
+      topicId: resetsTaxonomy ? '' : topicId,
+      subtopicId: resetsTaxonomy ? '' : subtopicId,
+      classificationFilter: resetsTaxonomy ? '' : classificationFilter,
+      institutionId,
+      examId,
       fonte,
       aplicacao,
       lingua,
@@ -243,6 +258,13 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
     if (overrides.fonte !== undefined) setFonte(overrides.fonte);
     if (overrides.lingua !== undefined) setLingua(overrides.lingua);
     if (overrides.qtd !== undefined) setQtd(overrides.qtd);
+    if (resetsTaxonomy) {
+      setSubjectId(overrideSubjectId);
+      setUnitId('');
+      setTopicId('');
+      setSubtopicId('');
+      setClassificationFilter('');
+    }
 
     const apenasIdioma =
       cfg.apenasIdioma ??
@@ -251,7 +273,7 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
 
     navegarPara('treino');
     setBuscando(true);
-    setAviso('Buscando questões reais do Enem...');
+    setAviso(`Buscando questões de ${cfg.examId === 'enem' ? 'ENEM' : 'vestibular'}...`);
     setAvisoTipo('info');
     setQs([]);
     setMetaSessao(null);
@@ -259,7 +281,6 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
     setResp({});
     setReveladas({});
     setEliminadas({});
-    setZoomMap({});
     setFim(false);
     setSeg(0);
 
@@ -273,6 +294,12 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
       dificuldade: cfg.dificuldade,
       qtd: String(cfg.qtd),
       apenasIdioma: apenasIdioma ? '1' : '0',
+      institutionId: cfg.institutionId,
+      examId: cfg.examId,
+      subjectId: cfg.subjectId,
+      topicId: cfg.topicId || cfg.unitId,
+      subtopicId: cfg.subtopicId,
+      classificacao: cfg.classificationFilter,
     });
 
     try {
@@ -284,6 +311,11 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         area: cfg.area,
         ano: cfg.ano,
+        institutionId: cfg.institutionId,
+        examId: cfg.examId,
+        subjectId: cfg.subjectId,
+        topicId: cfg.topicId || cfg.unitId,
+        subtopicId: cfg.subtopicId,
         fonteUsada: d.fonteUsada,
         aplicacao: d.aplicacaoUsada || cfg.aplicacao,
         lingua: cfg.lingua,
@@ -592,7 +624,7 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
         )}
 
         {aba === 'treino' && (
-          <div className="container-narrow">
+          <div className="container-narrow training-shell">
             <header className="page-heading">
               <div>
                 <p className="page-kicker">Prática com propósito</p>
@@ -605,6 +637,13 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
               ano={ano} setAno={setAno}
               area={area} setArea={setArea}
               materia={materia} setMateria={setMateria}
+              subjectId={subjectId} setSubjectId={setSubjectId}
+              unitId={unitId} setUnitId={setUnitId}
+              topicId={topicId} setTopicId={setTopicId}
+              subtopicId={subtopicId} setSubtopicId={setSubtopicId}
+              classificationFilter={classificationFilter} setClassificationFilter={setClassificationFilter}
+              institutionId={institutionId} setInstitutionId={setInstitutionId}
+              examId={examId} setExamId={setExamId}
               lingua={lingua} setLingua={setLingua}
               fonte={fonte} setFonte={setFonte}
               dificuldade={dificuldade} setDificuldade={setDificuldade}
@@ -711,14 +750,12 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
                       marcada={resp[i]}
                       revelada={!!reveladas[i]}
                       eliminada={eliminadas}
-                      zoom={!!zoomMap[i]}
                       modo={modo}
                       fim={fim}
                       verTodas={verTodas}
                       total={qs.length}
                       onMarcar={letter => setResp(prev => ({ ...prev, [i]: letter }))}
                       onEliminar={letter => toggleEliminada(i, letter)}
-                      onZoom={() => setZoomMap(prev => ({ ...prev, [i]: !prev[i] }))}
                       onResponder={() => confirmarQuestao(i)}
                       onAnterior={() => setAtual(i - 1)}
                       onProxima={() => setAtual(i + 1)}
@@ -733,14 +770,12 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
                       marcada={resp[atual]}
                       revelada={!!reveladas[atual]}
                       eliminada={eliminadas}
-                      zoom={!!zoomMap[atual]}
                       modo={modo}
                       fim={fim}
                       verTodas={verTodas}
                       total={qs.length}
                       onMarcar={letter => setResp(prev => ({ ...prev, [atual]: letter }))}
                       onEliminar={letter => toggleEliminada(atual, letter)}
-                      onZoom={() => setZoomMap(prev => ({ ...prev, [atual]: !prev[atual] }))}
                       onResponder={() => confirmarQuestao(atual)}
                       onAnterior={() => setAtual(a => a - 1)}
                       onProxima={() => setAtual(a => a + 1)}
@@ -762,8 +797,8 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
             {!qs.length && !buscando && !aviso && (
               <div className="card empty-state">
                 Escolha o ano, a área e clique em <strong>Começar</strong> para puxar questões
-                reais do Enem. Dica: use <strong>Atlas ENEM</strong> para ver o recorte oficial do
-                INEP com dificuldade TRI e taxa nacional de acerto.
+                disponíveis. Fontes com texto separado aparecem como leitura normal; quando há
+                somente uma digitalização, ela é preservada sem afirmar que houve OCR.
               </div>
             )}
           </div>
@@ -1023,7 +1058,7 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
                 <details>
                   <summary>Ver questão completa</summary>
                   <div style={{ marginTop: 10 }}>
-                    <Enunciado q={e.q} zoom={false} onToggleZoom={() => {}} />
+                    <Enunciado q={e.q} />
                     {!e.q?.isCrop &&
                       (e.q?.alternatives || []).map(a => (
                         <div key={a.letter} style={{ marginTop: 6 }}>

@@ -9,25 +9,10 @@ const ATLAS_BASE =
 let cache = null;
 let cacheAt = 0;
 
-function classificarMateriaAtlas(area, texto) {
-  const grupos = {
-    'ciencias-natureza': {
-      fisica: /velocidade|força|energia|elétric|corrente|tensão|onda|luz|calor|temperatura|pressão|gravidade|magnétic/gi,
-      quimica: /reação|molécul|átomo|ácido|base|ph|oxida|redução|composto|carbono|hidrocarboneto|polímero/gi,
-      biologia: /célul|gene|DNA|RNA|espécie|ecossistema|bactéria|vacina|evolução|fotossíntese|proteína|hormônio/gi,
-    },
-  };
-  const mapa = grupos[area];
-  if (!mapa) return '';
-  const ranked = Object.entries(mapa).map(([key, regex]) => [key, (String(texto).match(regex) || []).length])
-    .sort((a, b) => b[1] - a[1]);
-  if (!ranked[0][1] || ranked.length > 1 && ranked[0][1] === ranked[1][1]) return '';
-  return ranked[0][0];
-}
-
 export async function buscarCatalogo(fetchImpl = fetch) {
   if (cache && Date.now() - cacheAt < 6 * 60 * 60 * 1000) return cache;
-  const r = await fetchImpl(ATLAS_URL, { next: { revalidate: 86400 } });
+  // O catálogo tem >2 MB e não cabe no Data Cache do Next; usamos o cache em memória acima.
+  const r = await fetchImpl(ATLAS_URL, { cache: 'no-store' });
   if (!r.ok) throw new Error('O Atlas ENEM (HuggingFace) não respondeu agora.');
   cache = await r.json();
   cacheAt = Date.now();
@@ -36,7 +21,6 @@ export async function buscarCatalogo(fetchImpl = fetch) {
 
 export function filtrarAtlasCatalogo(catalog, params) {
   const { ano, area, aplicacao = 'Regular', lingua = 'ingles', dificuldade = '', materia = '', apenasIdioma = false } = params;
-  const habilidades = catalog.dados?.[0] || [];
   const rows = catalog.dados?.[1] || [];
   const cadernos = catalog.cadernos || {};
   const recortes = catalog.recortes || {};
@@ -81,13 +65,6 @@ export function filtrarAtlasCatalogo(catalog, params) {
       chosenFiles = [filesInfo[Number(itemLang)] || filesInfo[0]];
     }
     let mat = itemLang === '0' ? 'ingles' : itemLang === '1' ? 'espanhol' : '';
-    if (!mat) {
-      const habTexto = habilidades[Number(r[8])] || '';
-      mat = classificarMateriaAtlas(
-        { LC: 'linguagens', CH: 'ciencias-humanas', CN: 'ciencias-natureza', MT: 'matematica' }[r[2]],
-        habTexto
-      );
-    }
     if (materia === 'ingles' || materia === 'espanhol') {
       if (mat !== materia) continue;
     } else if (materia && mat !== materia) {

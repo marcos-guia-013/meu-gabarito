@@ -1,55 +1,32 @@
+import { QuestionImage } from './QuestionImage';
 import { Texto } from './Texto';
+import { questionContent } from '../lib/questoes/promptPresentation.js';
 
-export function Enunciado({ q, zoom, onToggleZoom }) {
-  if (q.isCrop) {
-    return (
-      <div className={`crop-wrap ${zoom ? 'zoomed' : ''}`}>
-        <div className="crop-toolbar">
-          <span>
-            Caderno oficial INEP{q.cor ? ` · ${q.cor}` : ''}
-            {q.aplicacao ? ` · ${q.aplicacao}` : ''}
-          </span>
-          <button type="button" className="btn btn-sm" onClick={onToggleZoom}>
-            {zoom ? 'Ajustar' : 'Ampliar'}
-          </button>
-        </div>
-        {(q.files || []).map(f => (
-          <img
-            key={f}
-            src={f}
-            alt={`Recorte oficial Enem ${q.year} questão ${q.index}`}
-            onClick={onToggleZoom}
-            loading="lazy"
-          />
-        ))}
-      </div>
-    );
-  }
+export function Enunciado({ q }) {
+  const { context, files, isScannedOnly, alternativesIntroduction } = questionContent(q);
 
-  const extras = (q.files || []).filter(f => !q.context?.includes(f));
   return (
-    <>
-      <Texto t={q.context} />
-      {extras.map(f => (
-        <div key={f} className="crop-wrap">
-          <img src={f} alt="Imagem da questão" loading="lazy" />
-        </div>
+    <section className={`question-prompt${isScannedOnly ? ' question-prompt-scanned' : ''}`} aria-label="Enunciado">
+      {isScannedOnly && (
+        <p className="scan-notice" role="note">
+          Esta fonte disponibilizou somente a digitalização. O enunciado e as alternativas não foram extraídos como texto.
+        </p>
+      )}
+      {context && <Texto t={context} />}
+      {files.map((file, index) => (
+        <QuestionImage key={`${file}-${index}`} src={file} alt={q.imageAlt || ''} scanned={isScannedOnly} />
       ))}
-      {q.alternativesIntroduction && (
-        <div className="q-intro">
-          <Texto t={q.alternativesIntroduction} />
-        </div>
+      {alternativesIntroduction && (
+        <div className="q-intro"><Texto t={alternativesIntroduction} /></div>
       )}
       {q.descricaoAcessivel?.length > 0 && (
-        <details>
-          <summary>Descrição das imagens (acessibilidade)</summary>
-          {q.descricaoAcessivel.map((d, idx) => (
-            <p key={idx} className="muted" style={{ margin: '6px 0 0' }}>
-              {d}
-            </p>
+        <details className="question-image-description">
+          <summary>Descrição das imagens</summary>
+          {q.descricaoAcessivel.map((description, index) => (
+            <p key={index}>{description}</p>
           ))}
         </details>
       )}
-    </>
+    </section>
   );
 }
