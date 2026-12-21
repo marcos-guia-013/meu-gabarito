@@ -468,15 +468,14 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
         {aba === 'inicio' && (
           <>
             <section className="hero">
-              <div>
-                <span className="hero-eyebrow">100% grátis · 4 fontes abertas do Enem</span>
+              <div className="hero-copy">
+                <span className="hero-eyebrow">Preparação gratuita · ENEM disponível</span>
                 <h1>
-                  Enem se aprende <span>na prática.</span>
+                  Seu próximo passo <span>começa aqui.</span>
                 </h1>
                 <p className="hero-lead">
-                  Pratique com questões reais de 2009 a 2025 — incluindo recortes oficiais do INEP,
-                  nível de dificuldade TRI, taxa nacional de acerto, caderno de erros e videoaulas
-                  grátis do tópico.
+                  Resolva questões, acompanhe seu ritmo e transforme cada erro em um ponto de
+                  partida para estudar melhor. Seu progresso fica salvo neste navegador.
                 </p>
                 <div className="hero-actions">
                   <button
@@ -484,7 +483,7 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
                     className="btn btn-primary btn-lg"
                     onClick={() => comecar({ ano: 2025, area: 'ciencias-natureza', materia: '' })}
                   >
-                    Resolver questões agora
+                    Começar um treino
                   </button>
                   <button
                     type="button"
@@ -496,45 +495,45 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
                 </div>
                 <dl className="hero-stats">
                   <div>
-                    <dt>provas reais</dt>
-                    <dd>2009–2025</dd>
+                    <dt>questões respondidas</dt>
+                    <dd>{totalQuestoesFeitas}</dd>
                   </div>
                   <div>
-                    <dt>fontes grátis</dt>
-                    <dd>4 integradas</dd>
+                    <dt>plano de hoje</dt>
+                    <dd>{prontosHoje}/{hoje.b.length}</dd>
                   </div>
                   <div>
-                    <dt>seu progresso</dt>
-                    <dd>{totalQuestoesFeitas} q.</dd>
+                    <dt>redações concluídas</dt>
+                    <dd>{redacoes.length}</dd>
                   </div>
                 </dl>
               </div>
 
-              <div className="hero-preview" aria-hidden="true">
-                <div className="preview-q">
-                  <p className="preview-meta">Enem 2025 · Ciências da Natureza · Média (TRI)</p>
-                  <p className="preview-stem">
-                    Gabarito oculto até você responder — risque alternativas que descartar e veja
-                    sua taxa de acerto comparada ao Brasil.
-                  </p>
-                  <div className="preview-alt">
-                    <b>A</b> Recortes oficiais 2016–2025 (INEP)
+              <aside className="hero-plan" aria-label="Resumo do plano de hoje">
+                <div className="hero-plan-head">
+                  <div>
+                    <span className="hero-plan-kicker">Seu roteiro</span>
+                    <h2>Hoje</h2>
                   </div>
-                  <div className="preview-alt ok">
-                    <b>B</b> Texto + TRI + fallback automático <em>Acertou</em>
-                  </div>
-                  <div className="preview-alt">
-                    <b>C</b> Caderno de erros com anotações
-                  </div>
+                  <span className="hero-plan-date">{br(data)}</span>
                 </div>
-                <div className="preview-aula">
-                  <span className="play-dot">▶</span>
-                  <span>
-                    <strong>Errou? Veja a aula do tópico</strong>
-                    <small>Atalho direto para videoaulas grátis no YouTube</small>
-                  </span>
+                <div className="hero-plan-progress" aria-label={`${prontosHoje} de ${hoje.b.length} blocos concluídos`}>
+                  <span style={{ width: `${Math.round((100 * prontosHoje) / (hoje.b.length || 1))}%` }} />
                 </div>
-              </div>
+                <p className="hero-plan-count">{prontosHoje} de {hoje.b.length} blocos concluídos</p>
+                <ol className="hero-plan-list">
+                  {hoje.b.slice(0, 3).map(([time, title], index) => (
+                    <li key={`${time}-${title}`} className={feitos[`${data}|${index}`] ? 'is-done' : ''}>
+                      <span className="hero-plan-time">{time}</span>
+                      <span className="hero-plan-title">{title}</span>
+                      <span className="hero-plan-mark" aria-hidden="true">{feitos[`${data}|${index}`] ? '✓' : ''}</span>
+                    </li>
+                  ))}
+                </ol>
+                <button type="button" className="hero-plan-link" onClick={() => navegarPara('hoje')}>
+                  Abrir plano de hoje
+                </button>
+              </aside>
             </section>
 
             <div className="section-head">
@@ -564,27 +563,27 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
             </div>
 
             <div className="section-head">
-              <h2>De onde vêm as questões grátis</h2>
-              <span>Alternância automática se alguma API estiver fora do ar</span>
+              <h2>Fontes conectadas</h2>
+              <span>A disponibilidade de cada fonte pode variar</span>
             </div>
             <div className="fontes-grid">
               <div className="card card-flat fonte-card">
-                <span className="fonte-tag">2016–2025 · Oficial</span>
+                <span className="fonte-tag">2016–2025 · Ativo</span>
                 <h3>Atlas ENEM (INEP)</h3>
                 <p>Recortes reais dos cadernos impressos, parâmetros TRI, taxa de acerto e habilidades.</p>
               </div>
               <div className="card card-flat fonte-card">
-                <span className="fonte-tag">2009–2023 · REST</span>
+                <span className="fonte-tag">2009–2023 · Ativo</span>
                 <h3>enem.dev</h3>
                 <p>Questões estruturadas em texto + imagens, ótimas para modo escuro e filtro por matéria.</p>
               </div>
               <div className="card card-flat fonte-card">
-                <span className="fonte-tag">2022–2024 · Apache 2.0</span>
+                <span className="fonte-tag">2022–2024 · Ativo</span>
                 <h3>Maritaca ENEM</h3>
                 <p>Dataset aberto no HuggingFace com texto limpo, figuras e descrições de acessibilidade.</p>
               </div>
               <div className="card card-flat fonte-card">
-                <span className="fonte-tag">2009–2017 · Fallback</span>
+                <span className="fonte-tag">2009–2017 · Fonte complementar</span>
                 <h3>ENEM Challenge</h3>
                 <p>1.432 questões via Datasets Server do HuggingFace usadas como reserva automática.</p>
               </div>
@@ -594,6 +593,14 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
 
         {aba === 'treino' && (
           <div className="container-narrow">
+            <header className="page-heading">
+              <div>
+                <p className="page-kicker">Prática com propósito</p>
+                <h1>{modo === 'simulado' ? 'Simulados' : 'Banco de questões'}</h1>
+                <p>Monte uma sessão com os filtros disponíveis e acompanhe cada resposta.</p>
+              </div>
+              <span className="page-heading-note">ENEM · quatro fontes conectadas</span>
+            </header>
             <FiltrosQuestoes
               ano={ano} setAno={setAno}
               area={area} setArea={setArea}
@@ -764,6 +771,13 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
 
         {aba === 'hoje' && (
           <div className="container-narrow">
+            <header className="page-heading">
+              <div>
+                <p className="page-kicker">Ritmo de estudo</p>
+                <h1>Plano de estudos</h1>
+                <p>Acompanhe os blocos previstos e marque o que concluir.</p>
+              </div>
+            </header>
             <div className="card dias-nav">
               <button
                 type="button"
@@ -825,6 +839,13 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
 
         {aba === 'progresso' && (
           <div className="container-narrow stack">
+            <header className="page-heading">
+              <div>
+                <p className="page-kicker">Seu histórico</p>
+                <h1>Progresso</h1>
+                <p>Resultados calculados a partir dos treinos registrados neste navegador.</p>
+              </div>
+            </header>
             <div className="kpi-grid">
               <div className="kpi">
                 <small>Sequência</small>
@@ -936,6 +957,14 @@ export default function Pagina({ abaInicial = 'inicio', modoInicial = 'estudo' }
 
         {aba === 'erros' && (
           <div className="container-narrow stack">
+            <header className="page-heading">
+              <div>
+                <p className="page-kicker">Revisão ativa</p>
+                <h1>Caderno de erros</h1>
+                <p>Retome as questões que você errou e registre o que quer revisar.</p>
+              </div>
+              <span className="page-heading-note">{erros.length} {erros.length === 1 ? 'questão salva' : 'questões salvas'}</span>
+            </header>
             <div className="area-tabs">
               <button
                 type="button"

@@ -41,13 +41,13 @@ export function TopNav({
           ))}
         </nav>
         <div className="topo-acoes">
-          {seguidos > 0 && <span className="pill">🔥 {seguidos}d</span>}
+          {seguidos > 0 && <span className="pill streak-pill">{seguidos} dias seguidos</span>}
           <button
             type="button"
             className="icon-btn"
             onClick={alternarTema}
             title={tema === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'}
-            aria-label="Alternar tema claro e escuro"
+            aria-label={tema === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'}
           >
             {tema === 'dark' ? '☀' : '☾'}
           </button>
